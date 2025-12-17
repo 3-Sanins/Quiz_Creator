@@ -89,7 +89,8 @@
     <input id="quizName" placeholder="e.g. Chemistry_Stoichiometry" />
 
     <label for="jsonInput">Paste Quiz JSON</label>
-    <textarea id="jsonInput" placeholder="Paste your full quiz JSON here..."></textarea>
+    <textarea id="jsonInput" placeholder='Paste your full quiz JSON here...   
+         Format : { "Exercise1": { "1": { "question": "In Ni(CO)4, the oxidation state of Ni is:", "options": { "a": "4", "b": "0", "c": "2", "d": "8" }, "correctAnswer": "b" },...}'></textarea>
 
     <button onclick="saveQuiz()">Save to LocalStorage</button>
     <div class="status" id="status"></div>
