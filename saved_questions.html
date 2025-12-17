@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Saved Questions</title>
+
+<!-- KaTeX (FAST) -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+  onload="renderMathInElement(document.body,{delimiters:[{left:'$',right:'$',display:false}]});">
+</script>
+
+<style>
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: #0e0e0e;
+  color: #eee;
+}
+
+.container {
+  max-width: 900px;
+  margin: auto;
+  padding: 20px;
+}
+
+h2 {
+  margin-bottom: 16px;
+}
+
+.folder-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.folder-btn {
+  padding: 12px 18px;
+  border-radius: 10px;
+  background: #1f1f1f;
+  border: 1px solid #333;
+  cursor: pointer;
+  transition: 0.2s;
+}
+.folder-btn:hover {
+  background: #2a2a2a;
+}
+
+.question-box {
+  background: #151515;
+  border: 1px solid #333;
+  border-radius: 12px;
+  padding: 14px;
+  margin-bottom: 14px;
+}
+
+.question {
+  font-weight: bold;
+  margin-bottom: 8px;
+}
+
+.option {
+  margin-left: 10px;
+  font-size: 0.9rem;
+}
+
+.correct {
+  color: #2ecc71;
+  margin-top: 8px;
+}
+
+.back {
+  margin-bottom: 16px;
+  cursor: pointer;
+  color: #6fa8ff;
+}
+.back:hover {
+  text-decoration: underline;
+}
+
+.scroll {
+  max-height: 80vh;
+  overflow-y: auto;
+  padding-right: 6px;
+}
+</style>
+</head>
+
+<body>
+<div class="container">
+  <div id="content"></div>
+</div>
+
+<script>
+const params = new URLSearchParams(location.search);
+const folderName = params.get("folder");
+
+const saved = JSON.parse(localStorage.getItem("Saved_Questions") || "{}");
+const content = document.getElementById("content");
+
+function rerenderMath() {
+  if (window.renderMathInElement) {
+    renderMathInElement(content, {
+      delimiters: [{ left: "$", right: "$", display: false }]
+    });
+  }
+}
+
+function showFolders() {
+  content.innerHTML = "<h2>Select Folder</h2>";
+
+  const div = document.createElement("div");
+  div.className = "folder-list";
+
+  Object.keys(saved).forEach(folder => {
+    const btn = document.createElement("div");
+    btn.className = "folder-btn";
+    btn.textContent = folder;
+    btn.onclick = () => {
+      location.href = `saved_questions.html?folder=${encodeURIComponent(folder)}`;
+    };
+    div.appendChild(btn);
+  });
+
+  if (!Object.keys(saved).length) {
+    content.innerHTML += "<p>No saved questions found.</p>";
+  } else {
+    content.appendChild(div);
+  }
+}
+
+function showQuestions(folder) {
+  if (!saved[folder]) {
+    showFolders();
+    return;
+  }
+
+  content.innerHTML = `
+    <div class="back" onclick="location.href='saved_questions.html'">← Back to folders</div>
+    <h2>${folder} Questions</h2>
+    <div class="scroll" id="qwrap"></div>
+  `;
+
+  const wrap = document.getElementById("qwrap");
+
+  saved[folder].forEach((q, i) => {
+    const box = document.createElement("div");
+    box.className = "question-box";
+
+    let html = `<div class="question">Q${i+1}. ${normalizeMath(q.question)}</div>`;
+
+    if (q.options) {
+      if (Array.isArray(q.options)) {
+        q.options.forEach((op, idx) => {
+          const label = String.fromCharCode(97 + idx);
+          html += `<div class="option">${label}) ${op}</div>`;
+        });
+      } else {
+        Object.entries(q.options).forEach(([k, v]) => {
+          html += `<div class="option">${k}) ${normalizeMath(v)}</div>`;
+        });
+      }
+    }
+
+    html += `<div class="correct">
+      Correct Answer: ${q.correct ?? normalizeMath(q.correctAnswer) ?? "N/A"}
+    </div>`;
+
+    box.innerHTML = html;
+    wrap.appendChild(box);
+  });
+
+  rerenderMath();
+}
+
+
+function normalizeMath(text) {
+  if (!text || typeof text !== "string") return text;
+
+  // already wrapped
+  if (text.includes("$")) return text;
+
+  const latexPatterns = [
+    "\\\\times",
+    "\\^",
+    "\\\\frac",
+    "_\\{",
+    "\\\\sqrt"
+  ];
+
+  const hasLatex = latexPatterns.some(p =>
+    new RegExp(p).test(text)
+  );
+
+  return hasLatex ? `$${text}$` : text;
+}
+
+
+// INIT
+if (folderName) {
+  showQuestions(folderName);
+} else {
+  showFolders();
+}
+</script>
+</body>
+</html>

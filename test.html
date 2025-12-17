@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>PDF → Quiz JSON (Optimized)</title>
+</head>
+<body>
+
+<input type="file" id="pdfInput" accept="application/pdf" />
+<button onclick="start()">Convert PDF</button>
+
+<pre id="log"></pre>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+
+<script>
+/* ================= CONFIG ================= */
+
+const USE_API = false; // 👈 abhi false, baad me true
+const MODEL = "gemini-2.5-flash";
+const API_KEY = "";
+const ENDPOINT =
+  "https://generativelanguage.googleapis.com/v1beta/models/" +
+  MODEL + ":generateContent";
+
+const log = msg =>
+  document.getElementById("log").textContent += msg + "\n";
+
+/* ================= MAIN ================= */
+
+let PDF_CACHE = "";
+
+async function start() {
+  document.getElementById("log").textContent = "";
+
+  log("📄 Extracting PDF...");
+  PDF_CACHE = await extractPDF();
+  log("✅ PDF cached");
+
+  log("🤖 Gemini pass A + B (parallel)");
+  const [A, B] = await Promise.all([
+    gemini(PDF_CACHE),
+    gemini(PDF_CACHE)
+  ]);
+
+  log("🔍 Comparing...");
+  const { final, conflicts } = compare(A, B);
+
+  if (conflicts.length) {
+    log(`⚠️ ${conflicts.length} conflicts → fixing`);
+    const fixed = await fixConflicts(PDF_CACHE, conflicts);
+    mergeFixes(final, fixed);
+  }
+
+  localStorage.setItem("quiz_json", JSON.stringify(final, null, 2));
+  log("💾 Saved as quiz_json in localStorage");
+}
+
+/* ================= PDF ================= */
+
+async function extractPDF() {
+  const file = document.getElementById("pdfInput").files[0];
+  const buffer = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
+
+  let text = "";
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const page = await pdf.getPage(i);
+    const content = await page.getTextContent();
+    content.items.forEach(it => text += it.str + " ");
+  }
+  return text;
+}
+
+/* ================= GEMINI ================= */
+
+async function gemini(pdfText) {
+  if (!USE_API) {
+    // 🔹 MOCK OUTPUT (testing ke liye)
+    return {
+      questions: [
+        {
+          id: "Q1",
+          question: "Sample?",
+          options: [],
+          answer: "sample",
+          status: "solved"
+        }
+      ]
+    };
+  }
+
+  const res = await fetch(ENDPOINT, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-goog-api-key": API_KEY
+    },
+    body: JSON.stringify({
+      contents: [{
+        parts: [{
+          text: PROMPT + "\n\nPDF_TEXT:\n" + pdfText
+        }]
+      }],
+      generationConfig: {
+        temperature: 0.1,
+        maxOutputTokens: 2048
+      }
+    })
+  });
+
+  const data = await res.json();
+  return safeJSON(
+    data.candidates[0].content.parts[0].text
+  );
+}
+
+/* ================= SAFE JSON ================= */
+
+function safeJSON(text) {
+  // remove ```json ``` etc
+  text = text.replace(/```json|```/g, "").trim();
+
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  if (start === -1 || end === -1)
+    throw "Invalid JSON from model";
+
+  return JSON.parse(text.slice(start, end + 1));
+}
+
+/* ================= PROMPT ================= */
+
+const PROMPT = `
+Extract ONLY questions and answers.
+Do NOT explain.
+Do NOT wrap in backticks.
+Return ONLY valid JSON.
+
+If unsure → status = unsolved.
+
+Schema:
+{
+  "questions": [
+    {
+      "id": "Q1",
+      "question": "text",
+      "options": [],
+      "answer": "text",
+      "status": "solved|unsolved"
+    }
+  ]
+}
+`;
+
+/* ================= COMPARE ================= */
+
+function compare(A, B) {
+  const final = JSON.parse(JSON.stringify(A));
+  const conflicts = [];
+
+  final.questions.forEach((q, i) => {
+    if (A.questions[i]?.answer !== B.questions[i]?.answer) {
+      q.status = "unsolved";
+      conflicts.push(q);
+    }
+  });
+
+  return { final, conflicts };
+}
+
+/* ================= FIX ================= */
+
+async function fixConflicts(pdfText, conflicts) {
+  if (!USE_API) return { questions: [] };
+
+  const fixPrompt = `
+Fix ONLY these questions.
+Return ONLY JSON.
+
+${JSON.stringify(conflicts)}
+`;
+
+  const res = await fetch(ENDPOINT, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-goog-api-key": API_KEY
+    },
+    body: JSON.stringify({
+      contents: [{
+        parts: [{
+          text: fixPrompt + "\nPDF:\n" + pdfText
+        }]
+      }],
+      generationConfig: { temperature: 0.05 }
+    })
+  });
+
+  const data = await res.json();
+  return safeJSON(
+    data.candidates[0].content.parts[0].text
+  );
+}
+
+/* ================= MERGE ================= */
+
+function mergeFixes(final, fixed) {
+  fixed.questions.forEach(fq => {
+    const q = final.questions.find(x => x.id === fq.id);
+    if (q && fq.status === "solved") {
+      q.answer = fq.answer;
+      q.status = "solved";
+    }
+  });
+}
+</script>
+
+</body>
+</html>

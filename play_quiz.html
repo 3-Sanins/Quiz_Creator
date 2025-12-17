@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Play Quiz</title>
+<style>
+*{box-sizing:border-box;font-family:system-ui,Arial}
+body{margin:0;min-height:100vh;background:linear-gradient(135deg,#0f2027,#203a43,#2c5364);display:flex;justify-content:center;align-items:flex-start;color:#fff;padding-top:30px;position:relative}
+.card{width:95%;max-width:700px;background:#111;border-radius:18px;padding:22px;box-shadow:0 20px 40px rgba(0,0,0,.45);margin-left:180px}
+.header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;font-size:.9rem;opacity:.85}
+.question{font-size:1.1rem;margin:14px 0}
+.options{display:grid;gap:10px;margin-top:14px}
+.option{padding:12px;border-radius:12px;background:#1c1c1c;cursor:pointer;border:2px solid transparent;transition:.15s}
+.option:hover{background:#222}
+.option.selected{border-color:#00c6ff}
+.option.correct{border-color:#2ecc71;background:#133b22}
+.option.wrong{border-color:#e74c3c;background:#3a1515}
+input[type=text]{width:100%;padding:12px;border-radius:10px;border:none;font-size:1rem}
+.controls{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap}
+button{padding:10px 16px;border:none;border-radius:12px;font-size:.95rem;cursor:pointer;background:linear-gradient(135deg,#00c6ff,#0072ff);color:#000}
+button:disabled{opacity:.4;cursor:not-allowed}
+.save{background:linear-gradient(135deg,#f7971e,#ffd200)}
+.popup{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;justify-content:center;align-items:center}
+.popup-box{background:#111;padding:20px;border-radius:14px;width:90%;max-width:400px}
+.popup-box h3{margin-top:0}
+.popup-box input{margin-top:10px}
+.popup-box button{margin-top:12px;width:100%}
+/* Tracker styles */
+.tracker {
+  position: absolute;
+  left: 20px;
+  top: 30px;
+  width: 150px;
+  max-height: 90vh;
+  overflow-y: auto;
+  background: #111;
+  border-radius: 12px;
+  padding: 10px;
+}
+.tracker h4 { margin: 6px 0 4px; font-size: 0.9rem; border-bottom: 1px solid #333; }
+.tracker .qnum {
+  display: inline-block;
+  width: 24px; height: 24px;
+  line-height: 24px;
+  text-align: center;
+  margin: 2px;
+  border-radius: 50%;
+  background: #555;
+  cursor: pointer;
+  font-size: 0.8rem;
+  color: #fff;
+}
+.tracker .qnum.correct { background: #2ecc71; }
+.tracker .qnum.wrong { background: #e74c3c; }
+.tracker .qnum.current { border: 2px solid #00c6ff; }
+.tracker button#submitTracker { margin-top: 10px; width: 100%; padding: 8px; background: linear-gradient(135deg,#00c6ff,#0072ff); color:#000; border:none; border-radius:10px; cursor:pointer; }
+.tracker {
+  background: #111;
+  padding: 12px;
+  border-radius: 12px;
+  margin-bottom: 14px;
+  max-height: 400px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px; /* exercises ke beech space */
+}
+
+.tracker h4 { 
+  margin: 0 0 6px 0; 
+  font-size: 0.95rem; 
+  border-bottom: 1px solid #333;
+  padding-bottom: 4px;
+}
+
+.tracker .questions {
+  display: flex;
+  flex-wrap: wrap; /* question numbers wrap ho jaaye */
+  gap: 6px;        /* question numbers ke beech space */
+}
+
+.tracker .qnum {
+  width: 28px;
+  height: 28px;
+  line-height: 28px;
+  text-align: center;
+  border-radius: 6px;
+  background: grey;
+  cursor: pointer;
+  font-size: 0.8rem;
+  color: #fff;
+}
+.tracker .correct { background: #2ecc71; }
+.tracker .wrong { background: #e74c3c; }
+
+</style>
+<!-- KaTeX (FAST math rendering) -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+
+</head>
+<body>
+
+<div class="tracker" id="tracker"></div>
+
+<div class="card">
+  <div class="header">
+    <div id="meta"></div>
+    <div id="progress"></div>
+  </div>
+  <div class="question" id="question"></div>
+  <div class="options" id="options"></div>
+  <div class="controls">
+    <button id="prev">Previous</button>
+    <button id="submit" disabled>Submit</button>
+    <button id="next">Next</button>
+    <button class="save" id="save">Save</button>
+  </div>
+</div>
+
+<div class="popup" id="popup">
+  <div class="popup-box">
+    <h3>Save Question To</h3>
+    <select id="folder" style="width:100%;padding:10px;border-radius:10px"></select>
+    <input id="newFolder" placeholder="Or create new folder" />
+    <button onclick="confirmSave()">Save</button>
+  </div>
+</div>
+
+<script>
+const params=new URLSearchParams(location.search);
+const quizName=params.get('quiz');
+const exercise=params.get('exercise');
+const qNum=params.get('q');
+
+const all=JSON.parse(localStorage.getItem('quizData')||'{}');
+const source=structuredClone(all[quizName]);
+
+const playQuiz = { data: source, state: {} };
+
+Object.keys(source).forEach(ex => {
+  playQuiz.state[ex] = {};
+  Object.keys(source[ex]).forEach(qKey => {
+    const qObj = source[ex][qKey];
+    playQuiz.state[ex][qKey] = {
+      attempted: qObj.attempted || false,
+      user: qObj.userAnswer || null,
+      correct: qObj.correctAnswerGiven || null
+    };
+  });
+});
+
+let exercises=Object.keys(source);
+let currentExercise=exercise||exercises[0];
+let questions=Object.keys(source[currentExercise]);
+let idx=qNum?questions.indexOf(qNum):0;
+
+const metaEl=document.getElementById('meta');
+const progressEl=document.getElementById('progress');
+const qEl=document.getElementById('question');
+const optEl=document.getElementById('options');
+const submitBtn=document.getElementById('submit');
+const trackerEl=document.getElementById('tracker');
+
+let selected=null;
+
+function renderMath() {
+  if (window.renderMathInElement) {
+    renderMathInElement(document.body, {
+      delimiters: [{ left: "$", right: "$", display: false }]
+    });
+  }
+}
+
+
+function render() {
+  const qKey = questions[idx];
+  const qObj = source[currentExercise][qKey];
+  const state = playQuiz.state[currentExercise][qKey];
+
+  metaEl.textContent = `${quizName} • ${currentExercise}`;
+  progressEl.textContent = `Q ${idx+1}/${questions.length}`;
+  qEl.innerHTML = normalizeMath(qObj.question);
+  optEl.innerHTML = '';
+  submitBtn.disabled = true;
+  selected = null;
+
+  if (qObj.options) {
+    Object.entries(qObj.options).forEach(([k, v]) => {
+      const d = document.createElement('div');
+      d.className = 'option';
+      d.innerHTML = `${k}) ${normalizeMath(v)}`;
+
+      d.onclick = () => {
+        if (state.attempted) return;
+        document.querySelectorAll('.option').forEach(o => o.classList.remove('selected'));
+        d.classList.add('selected');
+        selected = k;
+        submitBtn.disabled = false;
+      };
+      optEl.appendChild(d);
+    });
+  } else {
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    inp.oninput = () => { submitBtn.disabled = !inp.value.trim();
+      selected = inp.value.trim(); };
+    optEl.appendChild(inp);
+  }
+
+  // 🔹 Ye wala part add karna hai
+  if (state.attempted) {
+    if (qObj.options) {
+      document.querySelectorAll('.option').forEach(o => {
+        const key = o.textContent[0];
+        if (key === qObj.correctAnswer) o.classList.add('correct');
+        if (state.user && key === state.user && !state.correct) o.classList.add('wrong');
+      });
+    } else {
+      const inp = optEl.querySelector('input');
+      inp.value = state.user || '';
+      submitBtn.disabled = true;
+    }
+  }
+  
+  renderTracker()
+  renderMath()
+}
+
+function applyResult(qObj,state){
+  submitBtn.disabled=true;
+  if(qObj.options){
+    document.querySelectorAll('.option').forEach(o=>{
+      const key=o.textContent[0];
+      if(key===qObj.correctAnswer) o.classList.add('correct');
+      if(state.user && key===state.user && !state.correct) o.classList.add('wrong');
+    });
+  }
+}
+
+submitBtn.onclick = () => {
+  const qKey = questions[idx];
+  const qObj = source[currentExercise][qKey];
+  const state = playQuiz.state[currentExercise][qKey];
+
+  state.attempted = true;
+  state.user = selected;
+  state.correct = (String(selected) === String(qObj.correctAnswer));
+
+  // Update original quiz object for persistence
+  qObj.attempted = true;
+  qObj.userAnswer = selected;
+  qObj.correctAnswerGiven = state.correct;
+
+  // Save back to localStorage
+  const all = JSON.parse(localStorage.getItem('quizData') || '{}');
+  all[quizName] = source;
+  localStorage.setItem('quizData', JSON.stringify(all));
+
+  if(!state.correct) saveWrong(qObj);
+
+  render();
+};
+
+document.getElementById('prev').onclick=()=>{
+  if(idx>0){
+    idx--;
+  } else if(exercises.indexOf(currentExercise)>0){
+    const prevEx=exercises.indexOf(currentExercise)-1;
+    currentExercise=exercises[prevEx];
+    questions=Object.keys(source[currentExercise]);
+    idx=questions.length-1;
+  }
+  updateURL();
+  render();
+};
+
+document.getElementById('next').onclick=()=>{
+  if(idx<questions.length-1){
+    idx++;
+  } else if(exercises.indexOf(currentExercise)<exercises.length-1){
+    const nextEx=exercises.indexOf(currentExercise)+1;
+    currentExercise=exercises[nextEx];
+    questions=Object.keys(source[currentExercise]);
+    idx=0;
+  }
+  updateURL();
+  render();
+};
+
+function updateURL(){
+  const qKey=questions[idx];
+  history.replaceState(null,'',`?quiz=${quizName}&exercise=${currentExercise}&q=${qKey}`);
+}
+
+const popup=document.getElementById('popup');
+const folderSel=document.getElementById('folder');
+
+document.getElementById('save').onclick=()=>{
+  popup.style.display='flex';
+  const saved=JSON.parse(localStorage.getItem('Saved_Questions')||'{}');
+  folderSel.innerHTML='';
+  Object.keys(saved).forEach(f=>{
+    const o=document.createElement('option');o.value=f;o.textContent=f;folderSel.appendChild(o);
+  });
+};
+
+function confirmSave(){
+  const saved=JSON.parse(localStorage.getItem('Saved_Questions')||'{}');
+  const folder=document.getElementById('newFolder').value||folderSel.value;
+  if(!saved[folder]) saved[folder]=[];
+
+  const qKey=questions[idx];
+  const qObj=source[currentExercise][qKey];
+  saved[folder].push(qObj);
+  localStorage.setItem('Saved_Questions',JSON.stringify(saved));
+  popup.style.display='none';
+}
+
+function saveWrong(qObj){
+  const saved=JSON.parse(localStorage.getItem('Saved_Questions')||'{}');
+  if(!saved.wrong) saved.wrong=[];
+  saved.wrong.push(qObj);
+  localStorage.setItem('Saved_Questions',JSON.stringify(saved));
+}
+
+function renderTracker() {
+  const trackerEl = document.getElementById('tracker');
+  trackerEl.innerHTML = '';
+
+  Object.keys(source).forEach(ex => {
+    const h = document.createElement('h4');
+    h.textContent = ex;
+    trackerEl.appendChild(h);
+
+    const qDiv = document.createElement('div');
+    qDiv.className = 'questions';
+
+    Object.keys(source[ex]).forEach(q => {
+      const state = playQuiz.state[ex][q];
+      const span = document.createElement('span');
+      span.className = 'qnum';
+      if(state.attempted){
+        span.classList.add(state.correct ? 'correct' : 'wrong');
+      }
+      span.textContent = q;
+      span.onclick = () => {
+        currentExercise = ex;
+        questions = Object.keys(source[currentExercise]);
+        idx = questions.indexOf(q);
+        updateURL();
+        render();
+      };
+      qDiv.appendChild(span);
+    });
+
+    trackerEl.appendChild(qDiv);
+  });
+}
+
+
+function jumpToQuestion(ex,qKey){
+  currentExercise=ex;
+  questions=Object.keys(source[ex]);
+  idx=questions.indexOf(qKey);
+  updateURL();
+  render();
+}
+
+function submitQuiz(){
+  alert('Quiz submitted!');
+  // Aage submit logic add kar sakte ho
+}
+
+
+function normalizeMath(text) {
+  if (!text || typeof text !== "string") return text;
+
+  // already wrapped
+  if (text.includes("$")) return text;
+
+  const latexPatterns = [
+    "\\\\times",
+    "\\^",
+    "\\\\frac",
+    "_\\{",
+    "\\\\sqrt"
+  ];
+
+  const hasLatex = latexPatterns.some(p =>
+    new RegExp(p).test(text)
+  );
+
+  return hasLatex ? `$${text}$` : text;
+}
+
+
+render();
+</script>
+</body>
+</html>

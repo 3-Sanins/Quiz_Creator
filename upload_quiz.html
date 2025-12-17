@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Quiz JSON Saver</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, Arial, sans-serif; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: linear-gradient(135deg, #0f2027, #203a43, #2c5364);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+    }
+    .card {
+      width: 90%;
+      max-width: 900px;
+      background: #111;
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.4);
+    }
+    h1 {
+      margin-top: 0;
+      font-size: 1.6rem;
+      text-align: center;
+    }
+    label {
+      display: block;
+      margin: 14px 0 6px;
+      font-size: 0.9rem;
+      opacity: 0.85;
+    }
+    input, textarea {
+      width: 100%;
+      border-radius: 10px;
+      border: none;
+      padding: 12px 14px;
+      font-size: 0.95rem;
+      outline: none;
+    }
+    input {
+      background: #1e1e1e;
+      color: #fff;
+    }
+    textarea {
+      background: #1a1a1a;
+      color: #0f0;
+      min-height: 260px;
+      resize: vertical;
+      font-family: monospace;
+    }
+    button {
+      margin-top: 16px;
+      padding: 12px 20px;
+      border: none;
+      border-radius: 12px;
+      font-size: 1rem;
+      cursor: pointer;
+      background: #00c6ff;
+      background: linear-gradient(135deg, #00c6ff, #0072ff);
+      color: #000;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    button:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 20px rgba(0,0,0,0.4);
+    }
+    .status {
+      margin-top: 14px;
+      font-size: 0.9rem;
+      min-height: 1.2em;
+    }
+    .footer {
+      margin-top: 18px;
+      font-size: 0.8rem;
+      opacity: 0.6;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Quiz JSON → LocalStorage</h1>
+
+    <label for="quizName">Quiz / Exercise Name (key)</label>
+    <input id="quizName" placeholder="e.g. Chemistry_Stoichiometry" />
+
+    <label for="jsonInput">Paste Quiz JSON</label>
+    <textarea id="jsonInput" placeholder="Paste your full quiz JSON here..."></textarea>
+
+    <button onclick="saveQuiz()">Save to LocalStorage</button>
+    <div class="status" id="status"></div>
+
+    <div class="footer">Saved data key: <code>quizData</code></div>
+  </div>
+
+  <script>
+    function saveQuiz() {
+      const name = document.getElementById('quizName').value.trim();
+      const jsonText = document.getElementById('jsonInput').value.trim();
+      const status = document.getElementById('status');
+
+      if (!name) {
+        status.textContent = '❌ Quiz name is required.';
+        status.style.color = '#ff6b6b';
+        return;
+      }
+
+      if (!jsonText) {
+        status.textContent = '❌ JSON input is empty.';
+        status.style.color = '#ff6b6b';
+        return;
+      }
+
+      let parsed;
+      try {
+        parsed = JSON.parse(jsonText);
+      } catch (e) {
+        status.textContent = '❌ Invalid JSON format.';
+        status.style.color = '#ff6b6b';
+        return;
+      }
+
+      let store = {};
+      const existing = localStorage.getItem('quizData');
+      if (existing) {
+        try {
+          store = JSON.parse(existing);
+        } catch {}
+      }
+
+      store[name] = parsed;
+      localStorage.setItem('quizData', JSON.stringify(store));
+
+      status.textContent = `✅ Quiz "${name}" saved successfully.`;
+      status.style.color = '#4cd137';
+
+      document.getElementById('jsonInput').value = '';
+    }
+  </script>
+</body>
+</html>
